@@ -181,7 +181,7 @@ class SettingsDialog(QDialog):
     def _build_preview_config(self) -> AppConfig:
         preview = AppConfig(**self.config.__dict__)
         preview.llm_provider = self.provider_combo.currentText()
-        preview.gemini_model = self.gemini_model_edit.text().strip() or "gemini-flash-latest"
+        preview.gemini_model = self.gemini_model_edit.text().strip() or "gemini-3.5-flash-lite"
         preview.ollama_host = self.ollama_host_edit.text().strip() or "http://localhost:11434"
         preview.ollama_model = self.ollama_model_edit.text().strip() or "qwen2.5"
         return preview
@@ -210,7 +210,7 @@ class SettingsDialog(QDialog):
 
     def _on_save(self) -> None:
         self.config.llm_provider = self.provider_combo.currentText()
-        self.config.gemini_model = self.gemini_model_edit.text().strip() or "gemini-flash-latest"
+        self.config.gemini_model = self.gemini_model_edit.text().strip() or "gemini-3.5-flash-lite"
         self.config.ollama_host = self.ollama_host_edit.text().strip() or "http://localhost:11434"
         self.config.ollama_model = self.ollama_model_edit.text().strip() or "qwen2.5"
         self.config.user_name = self.user_name_edit.text().strip() or "Rakib"

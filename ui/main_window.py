@@ -1,4 +1,4 @@
-"""Frameless dark futuristic main window for Jarvis."""
+"""Frameless dark futuristic main window for Jarvis (Voice-First Dashboard + Secondary Chat)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -28,9 +29,9 @@ from core.startup import set_startup_enabled
 from core.workers import ChatWorker
 from ui.chat_panel import ChatPanel
 from ui.confirm_dialog import ConfirmActionDialog
+from ui.dashboard_widget import DashboardWidget
 from ui.orb_widget import OrbState, OrbWidget
 from ui.settings_dialog import SettingsDialog
-from ui.stats_widget import SystemStatsWidget
 from ui.tray import JarvisTrayIcon, create_jarvis_icon
 from voice.audio_capture import AudioRecorder
 from voice.stt import STTWorker, WhisperSTT
@@ -39,7 +40,7 @@ from voice.wake_word import WakeWordListener
 
 
 class MainWindow(QMainWindow):
-    """Dark futuristic frameless HUD window hosting the Orb, Telemetry, History, and Chat."""
+    """Dark futuristic frameless HUD hosting the Voice-First Dashboard and Secondary Chat."""
 
     _confirm_requested = Signal(str, str, object, object, object)
 
@@ -60,7 +61,7 @@ class MainWindow(QMainWindow):
 
         self._confirm_requested.connect(self._show_confirm_dialog_on_ui_thread)
 
-        # Voice subsystems (Phase 3)
+        # Voice subsystems
         self.recorder = AudioRecorder(self)
         self.stt = WhisperSTT(model_size=self.config.stt_model)
         self.tts = TTSEngine(rate=self.config.tts_rate, voice_id=self.config.tts_voice, parent=self)
@@ -69,8 +70,8 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(create_jarvis_icon())
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.resize(1100, 720)
-        self.setMinimumSize(860, 580)
+        self.resize(1180, 740)
+        self.setMinimumSize(940, 620)
 
         self._build_ui()
         self._bind_shortcuts()
@@ -78,6 +79,7 @@ class MainWindow(QMainWindow):
         self._setup_tray()
         self._refresh_provider_badge()
         self._load_conversations()
+        self._switch_page(0)  # Dashboard is primary!
 
         self.reminder_service = ReminderService(self.db, interval_ms=10_000, parent=self)
         self.reminder_service.reminder_due.connect(self._on_reminder_due)
@@ -85,6 +87,17 @@ class MainWindow(QMainWindow):
 
         if self.config.wake_word_enabled:
             self._start_wake_word()
+        else:
+            self.dashboard.set_wake_status("Wake word paused — press Ctrl+M to speak", active=False)
+
+    @property
+    def orb(self) -> OrbWidget:
+        """Primary glowing orb on the Dashboard."""
+        return self.dashboard.orb
+
+    @property
+    def stats_widget(self):  # noqa: ANN201
+        return self.dashboard.stats_widget
 
     def _build_ui(self) -> None:
         container = QWidget()
@@ -100,7 +113,7 @@ class MainWindow(QMainWindow):
         # ── Custom Frameless Title Bar ──
         title_bar = QFrame()
         title_bar.setObjectName("TitleBar")
-        title_bar.setFixedHeight(46)
+        title_bar.setFixedHeight(48)
         title_bar.mousePressEvent = self._title_mouse_press  # type: ignore[method-assign]
         title_bar.mouseMoveEvent = self._title_mouse_move  # type: ignore[method-assign]
         title_bar.mouseDoubleClickEvent = lambda _e: self._toggle_maximize()  # type: ignore[method-assign]
@@ -117,10 +130,34 @@ class MainWindow(QMainWindow):
         brand.setObjectName("BrandLabel")
         tb_layout.addWidget(brand)
 
-        subtitle = QLabel("PERSONAL AI DESKTOP CORE")
-        subtitle.setObjectName("SubtitleLabel")
-        tb_layout.addWidget(subtitle)
+        # Primary / Secondary view switcher
+        self.nav_dashboard_btn = QPushButton("⚡ DASHBOARD")
+        self.nav_dashboard_btn.setObjectName("NavPill")
+        self.nav_dashboard_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.nav_dashboard_btn.clicked.connect(lambda: self._switch_page(0))
+        tb_layout.addWidget(self.nav_dashboard_btn)
+
+        self.nav_chat_btn = QPushButton("💬 CHAT")
+        self.nav_chat_btn.setObjectName("NavPill")
+        self.nav_chat_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.nav_chat_btn.clicked.connect(lambda: self._switch_page(1))
+        tb_layout.addWidget(self.nav_chat_btn)
+
         tb_layout.addStretch()
+
+        self.top_tts_btn = QPushButton("🔊 Voice: ON")
+        self.top_tts_btn.setObjectName("NavPill")
+        self.top_tts_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.top_tts_btn.setToolTip("Toggle Jarvis spoken voice replies")
+        self.top_tts_btn.clicked.connect(self._toggle_tts_btn)
+        tb_layout.addWidget(self.top_tts_btn)
+
+        self.top_wake_btn = QPushButton('🎙 "Hey Jarvis": ON')
+        self.top_wake_btn.setObjectName("NavPill")
+        self.top_wake_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.top_wake_btn.setToolTip('Toggle hands-free "Hey Jarvis" wake word')
+        self.top_wake_btn.clicked.connect(self._toggle_wake_word_btn)
+        tb_layout.addWidget(self.top_wake_btn)
 
         settings_btn = QPushButton("⚙")
         settings_btn.setObjectName("TitleBtn")
@@ -142,34 +179,35 @@ class MainWindow(QMainWindow):
 
         close_btn = QPushButton("✕")
         close_btn.setObjectName("CloseBtn")
-        close_btn.setToolTip("Close")
+        close_btn.setToolTip("Hide to System Tray")
         close_btn.clicked.connect(self.close)
         tb_layout.addWidget(close_btn)
 
         root_layout.addWidget(title_bar)
 
-        # ── Main 2-Column Body ──
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 0, 0)
-        body.setSpacing(0)
+        # ── Stacked Views: Page 0 = Voice Dashboard (Primary), Page 1 = Full Chat (Secondary) ──
+        self.pages = QStackedWidget()
 
-        # Left HUD Rail
-        left_rail = QFrame()
-        left_rail.setObjectName("LeftRail")
-        left_rail.setFixedWidth(275)
-        rail_layout = QVBoxLayout(left_rail)
+        # Page 0: Dashboard
+        self.dashboard = DashboardWidget(db=self.db, user_name=self.config.user_name)
+        self.dashboard.voice_command_triggered.connect(self._on_orb_clicked)
+        self.dashboard.quick_command.connect(self._on_user_message)
+        self.dashboard.open_chat_requested.connect(lambda: self._switch_page(1))
+        self.pages.addWidget(self.dashboard)
+
+        # Page 1: Secondary Full Chat + Sessions Sidebar
+        chat_page = QWidget()
+        chat_layout = QHBoxLayout(chat_page)
+        chat_layout.setContentsMargins(0, 0, 0, 0)
+        chat_layout.setSpacing(0)
+
+        sessions_rail = QFrame()
+        sessions_rail.setObjectName("LeftRail")
+        sessions_rail.setFixedWidth(250)
+        rail_layout = QVBoxLayout(sessions_rail)
         rail_layout.setContentsMargins(14, 14, 14, 14)
-        rail_layout.setSpacing(12)
+        rail_layout.setSpacing(10)
 
-        self.orb = OrbWidget()
-        self.orb.setToolTip("Click to Push-to-Talk (or stop speaking)")
-        self.orb.clicked.connect(self._on_orb_clicked)
-        rail_layout.addWidget(self.orb)
-
-        self.stats_widget = SystemStatsWidget()
-        rail_layout.addWidget(self.stats_widget)
-
-        # Conversations header
         conv_hdr = QHBoxLayout()
         conv_title = QLabel("SESSIONS")
         conv_title.setObjectName("SectionTitle")
@@ -199,22 +237,36 @@ class MainWindow(QMainWindow):
         del_conv_btn.clicked.connect(self._delete_current_conversation)
         rail_layout.addWidget(del_conv_btn)
 
-        body.addWidget(left_rail)
+        chat_layout.addWidget(sessions_rail)
 
-        # Right Chat Panel
         self.chat_panel = ChatPanel()
         self.chat_panel.send_message.connect(self._on_user_message)
         self.chat_panel.mic_toggled.connect(self._toggle_push_to_talk)
-        body.addWidget(self.chat_panel, 1)
+        chat_layout.addWidget(self.chat_panel, 1)
 
-        root_layout.addLayout(body, 1)
+        self.pages.addWidget(chat_page)
+        root_layout.addWidget(self.pages, 1)
+
         container_layout.addWidget(root_frame)
         self.setCentralWidget(container)
+        self._update_wake_button_style()
+        self._update_tts_button_style()
+
+    def _switch_page(self, index: int) -> None:
+        self.pages.setCurrentIndex(index)
+        for idx, btn in enumerate((self.nav_dashboard_btn, self.nav_chat_btn)):
+            btn.setProperty("active", "true" if idx == index else "false")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        if index == 0:
+            self.dashboard.refresh_agenda()
 
     def _bind_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+N"), self, self._start_new_conversation)
         QShortcut(QKeySequence("Ctrl+,"), self, self._open_settings)
         QShortcut(QKeySequence("Ctrl+M"), self, self._toggle_push_to_talk)
+        QShortcut(QKeySequence("Ctrl+1"), self, lambda: self._switch_page(0))
+        QShortcut(QKeySequence("Ctrl+2"), self, lambda: self._switch_page(1))
 
     def _wire_voice_signals(self) -> None:
         self.recorder.audio_level.connect(self.orb.set_audio_level)
@@ -313,13 +365,15 @@ class MainWindow(QMainWindow):
             self._active_conversation_id = None
             self._load_conversations()
 
-    # ── Chat Execution (Non-Blocking QThread) ──
+    # ── Chat & Command Execution (Non-Blocking QThread) ──
 
     def _on_user_message(self, text: str) -> None:
         if self._active_conversation_id is None:
             self._start_new_conversation()
         assert self._active_conversation_id is not None
 
+        self.dashboard.set_heard_text(text)
+        self.dashboard.set_reply_text("Thinking...")
         self.chat_panel.add_message("user", text)
         self.chat_panel.start_assistant_stream()
         self.chat_panel.set_busy(True)
@@ -336,15 +390,25 @@ class MainWindow(QMainWindow):
             )
 
         self._chat_worker = ChatWorker(_run, self)
-        self._chat_worker.token_received.connect(self.chat_panel.append_stream_token)
-        self._chat_worker.tool_status.connect(self.chat_panel.set_tool_status)
+        self._chat_worker.token_received.connect(self._on_stream_token)
+        self._chat_worker.tool_status.connect(self._on_tool_status)
         self._chat_worker.finished_reply.connect(self._on_reply_finished)
         self._chat_worker.error_occurred.connect(self._on_reply_error)
         self._chat_worker.start()
 
+    def _on_stream_token(self, token: str) -> None:
+        self.chat_panel.append_stream_token(token)
+
+    def _on_tool_status(self, status: str) -> None:
+        self.chat_panel.set_tool_status(status)
+        if status:
+            self.dashboard.set_reply_text(f"⚙ {status}")
+
     def _on_reply_finished(self, reply: str) -> None:
         self.chat_panel.finish_assistant_stream(reply)
         self.chat_panel.set_busy(False)
+        self.dashboard.set_reply_text(reply)
+        self.dashboard.refresh_agenda()
         self._sync_active_conversation_title()
 
         should_speak = self.config.tts_enabled or self._last_turn_was_voice
@@ -353,15 +417,21 @@ class MainWindow(QMainWindow):
             self.tts.speak(reply)
         else:
             self.orb.set_state(OrbState.IDLE)
+            if self._wake_listener is not None:
+                self._wake_listener.resume()
 
     def _on_reply_error(self, error_text: str) -> None:
         first_line = error_text.strip().splitlines()[0] if error_text.strip() else "Unknown error"
-        self.chat_panel.finish_assistant_stream(
+        msg = (
             f"**Error:** {first_line}\n\n"
             "Tip: Open **Settings (⚙)** to check your `.env` Gemini API key or switch to **Ollama**."
         )
+        self.chat_panel.finish_assistant_stream(msg)
+        self.dashboard.set_reply_text(f"Error: {first_line}")
         self.chat_panel.set_busy(False)
         self.orb.set_state(OrbState.IDLE)
+        if self._wake_listener is not None:
+            self._wake_listener.resume()
 
     def _sync_active_conversation_title(self) -> None:
         if self._active_conversation_id is None:
@@ -384,6 +454,8 @@ class MainWindow(QMainWindow):
             self.stt.set_model_size(self.config.stt_model)
             self.tts.set_rate(self.config.tts_rate)
             self.tts.set_voice(self.config.tts_voice)
+            self.dashboard.clock_card.set_user_name(self.config.user_name)
+            self._update_tts_button_style()
             self._apply_wake_word_setting(self.config.wake_word_enabled)
             set_startup_enabled(self.config.start_with_windows)
             self._refresh_provider_badge()
@@ -400,23 +472,27 @@ class MainWindow(QMainWindow):
         if self.tts.is_speaking:
             self.tts.stop()
             self.orb.set_state(OrbState.IDLE)
+            if self._wake_listener is not None:
+                self._wake_listener.resume()
             return
-        self._toggle_push_to_talk()
+        self._toggle_push_to_talk(auto_stop=True)
 
-    def _toggle_push_to_talk(self, auto_stop: bool = False) -> None:
+    def _toggle_push_to_talk(self, auto_stop: bool = True) -> None:
         if self._chat_worker and self._chat_worker.isRunning():
             return
         if self.recorder.is_recording:
             audio = self.recorder.stop()
             self.chat_panel.set_recording(False)
+            self.dashboard.set_recording(False)
             self._on_audio_captured(audio)
         else:
             if self.tts.is_speaking:
                 self.tts.stop()
             if self._wake_listener is not None:
-                self._wake_listener.pause()
+                self._wake_listener.pause(wait_release=True)
             if self.recorder.start(auto_stop=auto_stop):
                 self.chat_panel.set_recording(True)
+                self.dashboard.set_recording(True)
                 self.orb.set_state(OrbState.LISTENING)
                 self.chat_panel.set_tool_status("Listening...")
             elif self._wake_listener is not None:
@@ -426,9 +502,11 @@ class MainWindow(QMainWindow):
         import numpy as np
 
         self.chat_panel.set_recording(False)
+        self.dashboard.set_recording(False)
         if not isinstance(audio, np.ndarray) or audio.size < 1600:
             self.chat_panel.set_tool_status("")
             self.orb.set_state(OrbState.IDLE)
+            self.dashboard.heard_lbl.setText("Didn't catch that — try speaking again.")
             if self._wake_listener is not None:
                 self._wake_listener.resume()
             return
@@ -436,6 +514,7 @@ class MainWindow(QMainWindow):
         self.orb.set_state(OrbState.THINKING)
         self.chat_panel.set_busy(True)
         self.chat_panel.set_tool_status("Transcribing speech...")
+        self.dashboard.heard_lbl.setText("Transcribing your voice...")
 
         self._stt_worker = STTWorker(
             self.stt,
@@ -453,6 +532,7 @@ class MainWindow(QMainWindow):
         if not cleaned:
             self.chat_panel.set_busy(False)
             self.orb.set_state(OrbState.IDLE)
+            self.dashboard.heard_lbl.setText("No speech detected.")
             if self._wake_listener is not None:
                 self._wake_listener.resume()
             return
@@ -461,7 +541,7 @@ class MainWindow(QMainWindow):
 
     def _on_tts_started(self) -> None:
         if self._wake_listener is not None:
-            self._wake_listener.pause()
+            self._wake_listener.pause(wait_release=False)
         self.orb.set_state(OrbState.SPEAKING)
 
     def _on_tts_finished(self) -> None:
@@ -472,13 +552,40 @@ class MainWindow(QMainWindow):
 
     def _on_voice_error(self, err: str) -> None:
         self.chat_panel.set_recording(False)
+        self.dashboard.set_recording(False)
         self.chat_panel.set_busy(False)
         self.orb.set_state(OrbState.IDLE)
+        self.dashboard.set_reply_text(f"Voice Notice: {err}")
         if self._wake_listener is not None:
             self._wake_listener.resume()
         self.chat_panel.add_message("assistant", f"**Voice Notice:** {err}")
 
-    # ── Phase 4: Wake Word, Tray & Window Lifecycle ──
+    # ── Wake Word, Tray & Window Lifecycle ──
+
+    def _update_tts_button_style(self) -> None:
+        on = self.config.tts_enabled
+        self.top_tts_btn.setText("🔊 Voice: ON" if on else "🔇 Voice: OFF")
+        self.top_tts_btn.setProperty("active", "true" if on else "false")
+        self.top_tts_btn.style().unpolish(self.top_tts_btn)
+        self.top_tts_btn.style().polish(self.top_tts_btn)
+
+    def _toggle_tts_btn(self) -> None:
+        self.config.tts_enabled = not self.config.tts_enabled
+        if not self.config.tts_enabled and self.tts.is_speaking:
+            self.tts.stop()
+        self._update_tts_button_style()
+        self.config.save()
+
+    def _update_wake_button_style(self) -> None:
+        on = self.config.wake_word_enabled
+        self.top_wake_btn.setText('🎙 "Hey Jarvis": ON' if on else '🎙 "Hey Jarvis": OFF')
+        self.top_wake_btn.setProperty("active", "true" if on else "false")
+        self.top_wake_btn.style().unpolish(self.top_wake_btn)
+        self.top_wake_btn.style().polish(self.top_wake_btn)
+
+    def _toggle_wake_word_btn(self) -> None:
+        self._apply_wake_word_setting(not self.config.wake_word_enabled)
+        self.config.save()
 
     def _start_wake_word(self) -> None:
         if self._wake_listener is not None and self._wake_listener.isRunning():
@@ -486,18 +593,26 @@ class MainWindow(QMainWindow):
             return
         self._wake_listener = WakeWordListener(threshold=self.config.wake_word_threshold, parent=self)
         self._wake_listener.wake_word_detected.connect(self._on_wake_word_detected)
-        self._wake_listener.status_changed.connect(self.chat_panel.set_tool_status)
+        self._wake_listener.status_changed.connect(self._on_wake_status_changed)
         self._wake_listener.error_occurred.connect(self._on_voice_error)
         self._wake_listener.start()
+        self._update_wake_button_style()
 
     def _stop_wake_word(self) -> None:
         if self._wake_listener is not None:
             self._wake_listener.stop_listener()
             self._wake_listener.wait(2000)
             self._wake_listener = None
+        self.dashboard.set_wake_status("Wake word off — press Ctrl+M to speak", active=False)
+        self._update_wake_button_style()
+
+    def _on_wake_status_changed(self, status: str) -> None:
+        if status:
+            self.dashboard.set_wake_status(status, active=True)
 
     def _apply_wake_word_setting(self, enabled: bool) -> None:
         self.config.wake_word_enabled = enabled
+        self._update_wake_button_style()
         if self.tray is not None:
             self.tray.set_wake_word_checked(enabled)
         if enabled:
@@ -513,6 +628,15 @@ class MainWindow(QMainWindow):
         self._summon_and_listen()
 
     def _summon_and_listen(self) -> None:
+        # Play a crisp audio chime so the user knows Jarvis heard "Hey Jarvis"
+        try:
+            import winsound
+
+            threading.Thread(target=winsound.Beep, args=(880, 90), daemon=True).start()
+        except Exception:  # noqa: BLE001
+            pass
+        # Pop up onto the desktop, switch to the Voice Dashboard, and start auto-stop listening!
+        self._switch_page(0)
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -542,7 +666,10 @@ class MainWindow(QMainWindow):
             self.hide()
             if not self._tray_notified:
                 self._tray_notified = True
-                self.tray.notify("Jarvis is still running", "Click the tray icon to open Jarvis again.")
+                self.tray.notify(
+                    "Jarvis is running in background",
+                    'Say "Hey Jarvis" anytime or click the tray icon to open.',
+                )
             return
         self._stop_wake_word()
         self.reminder_service.stop()
@@ -582,6 +709,8 @@ class MainWindow(QMainWindow):
     def _on_reminder_due(self, reminder: dict[str, Any]) -> None:
         msg = reminder.get("message", "Reminder!")
         self.chat_panel.add_message("assistant", f"⏰ **Reminder Due:** {msg}")
+        self.dashboard.set_reply_text(f"⏰ Reminder Due: {msg}")
+        self.dashboard.refresh_agenda()
         if self.tray is not None:
             self.tray.notify("Jarvis Reminder", msg)
         if self.config.tts_enabled:

@@ -88,8 +88,78 @@ QPushButton#CloseBtn:hover {
 
 #GlassCard {
     background-color: #0E172B;
-    border: 1px solid rgba(0, 229, 255, 0.15);
+    border: 1px solid rgba(0, 229, 255, 0.16);
     border-radius: 12px;
+}
+
+#HeroCard {
+    background: qradialgradient(cx:0.5, cy:0.42, radius:0.85, stop:0 #112140, stop:0.65 #0B1326, stop:1 #080E1C);
+    border: 1px solid rgba(0, 229, 255, 0.28);
+    border-radius: 16px;
+}
+
+QPushButton#NavPill {
+    background-color: transparent;
+    color: #8AA4CC;
+    border: 1px solid rgba(0, 229, 255, 0.14);
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 4px 12px;
+}
+QPushButton#NavPill:hover {
+    background-color: rgba(0, 229, 255, 0.12);
+    color: #E8F1FF;
+}
+QPushButton#NavPill[active="true"] {
+    background-color: rgba(0, 229, 255, 0.20);
+    border: 1px solid #00E5FF;
+    color: #FFFFFF;
+}
+
+QPushButton#QuickTileBtn {
+    background-color: #0A1326;
+    color: #B4D2F5;
+    border: 1px solid rgba(0, 229, 255, 0.18);
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 8px 6px;
+    text-align: center;
+}
+QPushButton#QuickTileBtn:hover {
+    background-color: rgba(0, 229, 255, 0.16);
+    border-color: #00E5FF;
+    color: #FFFFFF;
+}
+
+QCalendarWidget#HudCalendar QWidget {
+    background-color: #0A1224;
+    color: #D6E6FF;
+}
+QCalendarWidget#HudCalendar QWidget#qt_calendar_navigationbar {
+    background-color: #0E1A33;
+    border-radius: 6px;
+    padding: 2px;
+}
+QCalendarWidget#HudCalendar QToolButton {
+    color: #00E5FF;
+    background: transparent;
+    font-weight: 700;
+    border-radius: 5px;
+    padding: 2px 6px;
+}
+QCalendarWidget#HudCalendar QToolButton:hover {
+    background-color: rgba(0, 229, 255, 0.18);
+}
+QCalendarWidget#HudCalendar QAbstractItemView:enabled {
+    background-color: #0A1224;
+    alternate-background-color: #0E1A33;
+    color: #D6E6FF;
+    selection-background-color: #00E5FF;
+    selection-color: #04101F;
+    font-size: 11px;
 }
 
 #SectionTitle {
