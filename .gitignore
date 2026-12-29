@@ -1,0 +1,70 @@
+# ============================================================
+# Virtual Environments & Python Caches
+# ============================================================
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# ============================================================
+# Secrets & Local Environment (NEVER commit API keys)
+# ============================================================
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# ============================================================
+# Local Runtime Data, Databases & Captures
+# ============================================================
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+screenshots/
+*.wav
+*.mp3
+*.log
+logs/
+
+# ============================================================
+# Local ML / Voice Model Caches
+# ============================================================
+models/
+*.onnx
+*.tflite
+*.bin
+.cache/
+
+# ============================================================
+# Testing & Tooling Caches
+# ============================================================
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# ============================================================
+# IDE & Operating System Files
+# ============================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
