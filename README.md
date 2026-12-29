@@ -50,6 +50,18 @@ python main.py
 
 ---
 
+## Building a Standalone Windows `.exe`
+
+Package Jarvis into `dist\Jarvis\Jarvis.exe` (no terminal window) with:
+
+```powershell
+.\build_exe.ps1
+```
+
+Then open **Settings (`⚙`) → System & Safety → Start Jarvis automatically with Windows**. On reboot, Jarvis starts silently in the system tray and pops up whenever you say **`"Hey Jarvis"`**.
+
+---
+
 ## Keyboard Shortcuts
 
 - `Enter` — Send message

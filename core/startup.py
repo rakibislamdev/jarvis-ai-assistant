@@ -9,12 +9,14 @@ RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
 def default_startup_command() -> str:
-    """Build the command line that launches Jarvis silently with pythonw if available."""
+    """Build the startup command (supports both PyInstaller .exe and Python script)."""
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --minimized'
     py_exe = Path(sys.executable)
     pythonw = py_exe.with_name("pythonw.exe")
     launcher = pythonw if pythonw.exists() else py_exe
     main_script = Path(__file__).resolve().parent.parent / "main.py"
-    return f'"{launcher}" "{main_script}"'
+    return f'"{launcher}" "{main_script}" --minimized'
 
 
 def is_startup_enabled(app_name: str = "Jarvis") -> bool:
