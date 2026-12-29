@@ -1,0 +1,45 @@
+{
+  "description": "Allowed Windows applications that Jarvis is permitted to open or close.",
+  "apps": {
+    "notepad": {
+      "launch": ["notepad.exe"],
+      "process_names": ["notepad.exe"]
+    },
+    "calculator": {
+      "launch": ["calc.exe"],
+      "process_names": ["CalculatorApp.exe", "calc.exe"]
+    },
+    "chrome": {
+      "launch": ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"],
+      "process_names": ["chrome.exe"]
+    },
+    "edge": {
+      "launch": ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"],
+      "process_names": ["msedge.exe"]
+    },
+    "vscode": {
+      "launch": ["code"],
+      "process_names": ["Code.exe"]
+    },
+    "explorer": {
+      "launch": ["explorer.exe"],
+      "process_names": ["explorer.exe"]
+    },
+    "paint": {
+      "launch": ["mspaint.exe"],
+      "process_names": ["mspaint.exe"]
+    },
+    "spotify": {
+      "launch": ["spotify.exe"],
+      "process_names": ["Spotify.exe"]
+    },
+    "vlc": {
+      "launch": ["C:\\Program Files\\VideoLAN\\VLC\\vlc.exe"],
+      "process_names": ["vlc.exe"]
+    },
+    "terminal": {
+      "launch": ["wt.exe"],
+      "process_names": ["WindowsTerminal.exe"]
+    }
+  }
+}
