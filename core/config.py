@@ -4,15 +4,23 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+if getattr(sys, "frozen", False):
+    # Running as a PyInstaller .exe: store .env and data/ beside Jarvis.exe
+    BASE_DIR = Path(sys.executable).resolve().parent
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", BASE_DIR))
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    BUNDLE_DIR = BASE_DIR
+
 DATA_DIR = BASE_DIR / "data"
-CONFIG_DIR = BASE_DIR / "config"
+CONFIG_DIR = (BASE_DIR / "config") if (BASE_DIR / "config").exists() else (BUNDLE_DIR / "config")
 SETTINGS_FILE = DATA_DIR / "settings.json"
 ENV_FILE = BASE_DIR / ".env"
 
@@ -34,7 +42,7 @@ class AppConfig:
 
     llm_provider: str = "gemini"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-3.5-flash-lite"
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5"
 
@@ -42,15 +50,15 @@ class AppConfig:
     user_name: str = "Rakib"
     language_mode: str = "auto"  # auto | en | bn | banglish
 
-    # Voice settings (Phases 3 & 4)
-    tts_enabled: bool = False
-    tts_rate: int = 180
+    # Voice settings (Voice-first defaults)
+    tts_enabled: bool = True
+    tts_rate: int = 185
     tts_voice: str = ""
-    stt_model: str = "small"
-    wake_word_enabled: bool = False
-    wake_word_threshold: float = 0.5
+    stt_model: str = "base"
+    wake_word_enabled: bool = True
+    wake_word_threshold: float = 0.35
 
-    # System settings (Phase 4)
+    # System settings
     start_with_windows: bool = False
     minimize_to_tray: bool = True
 
@@ -68,13 +76,13 @@ class AppConfig:
         cfg = cls(
             llm_provider=os.getenv("LLM_PROVIDER", "gemini").strip().lower(),
             gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-            gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip(),
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
             ollama_host=os.getenv("OLLAMA_HOST", "http://localhost:11434").strip(),
             ollama_model=os.getenv("OLLAMA_MODEL", "qwen2.5").strip(),
             user_name=os.getenv("USER_NAME", "Rakib").strip() or "Rakib",
             language_mode=os.getenv("LANGUAGE_MODE", "auto").strip().lower(),
-            stt_model=os.getenv("STT_MODEL", "small").strip(),
-            wake_word_threshold=float(os.getenv("WAKE_WORD_THRESHOLD", "0.5")),
+            stt_model=os.getenv("STT_MODEL", "base").strip(),
+            wake_word_threshold=float(os.getenv("WAKE_WORD_THRESHOLD", "0.35")),
         )
 
         sp = settings_path or SETTINGS_FILE

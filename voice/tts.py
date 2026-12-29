@@ -11,11 +11,14 @@ from PySide6.QtCore import QObject, Signal
 
 
 def clean_text_for_speech(text: str) -> str:
-    """Strip markdown formatting so spoken responses sound natural."""
+    """Strip markdown, URLs, and emojis so Windows SAPI5 speaks naturally."""
     cleaned = re.sub(r"```[\s\S]*?```", " code snippet omitted. ", text)
     cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
     cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
-    cleaned = re.sub(r"[*_#>~]+", " ", cleaned)
+    cleaned = re.sub(r"https?://\S+", "", cleaned)
+    cleaned = re.sub(r"[*_#>~•]+", " ", cleaned)
+    # Remove emoji / pictograph symbols that confuse SAPI5
+    cleaned = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf]", " ", cleaned)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned
 
@@ -86,9 +89,10 @@ class TTSEngine(QObject):
             try:
                 import pyttsx3
 
-                if self._engine is None:
-                    self._engine = pyttsx3.init()
+                # Fresh engine per utterance avoids Windows SAPI5 runAndWait() silent-hang bugs
+                self._engine = pyttsx3.init("sapi5")
                 self._engine.setProperty("rate", self._rate)
+                self._engine.setProperty("volume", 1.0)
                 if self._voice_id:
                     self._engine.setProperty("voice", self._voice_id)
 
@@ -98,7 +102,7 @@ class TTSEngine(QObject):
                 self._engine.runAndWait()
             except Exception as exc:  # noqa: BLE001
                 self.error_occurred.emit(f"TTS error: {exc}")
-                self._engine = None
             finally:
+                self._engine = None
                 self._is_speaking = False
                 self.speaking_finished.emit()
