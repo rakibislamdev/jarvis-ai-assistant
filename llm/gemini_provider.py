@@ -16,7 +16,7 @@ class GeminiProvider(LLMProvider):
 
     provider_name = "gemini"
 
-    def __init__(self, api_key: str, model_name: str = "gemini-flash-latest") -> None:
+    def __init__(self, api_key: str, model_name: str = "gemini-3.5-flash-lite") -> None:
         super().__init__(model_name=model_name)
         self._api_key = api_key.strip()
         self._client: genai.Client | None = None
@@ -53,15 +53,18 @@ class GeminiProvider(LLMProvider):
                     types.Content(role="user", parts=[types.Part.from_text(text=msg.content)])
                 )
             elif msg.role == "assistant":
-                parts: list[types.Part] = []
-                if msg.content:
-                    parts.append(types.Part.from_text(text=msg.content))
-                for tc in msg.tool_calls:
-                    parts.append(
-                        types.Part.from_function_call(name=tc.name, args=tc.arguments)
-                    )
-                if parts:
-                    contents.append(types.Content(role="model", parts=parts))
+                if msg.raw_parts:
+                    contents.append(types.Content(role="model", parts=list(msg.raw_parts)))
+                else:
+                    parts: list[types.Part] = []
+                    if msg.content:
+                        parts.append(types.Part.from_text(text=msg.content))
+                    for tc in msg.tool_calls:
+                        parts.append(
+                            types.Part.from_function_call(name=tc.name, args=tc.arguments)
+                        )
+                    if parts:
+                        contents.append(types.Content(role="model", parts=parts))
             elif msg.role == "tool":
                 part = types.Part.from_function_response(
                     name=msg.tool_name or "tool",
@@ -102,24 +105,30 @@ class GeminiProvider(LLMProvider):
         if on_token is not None:
             chunks_text: list[str] = []
             tool_calls: list[ToolCall] = []
+            raw_parts: list[Any] = []
             for chunk in client.models.generate_content_stream(
                 model=self.model_name,
                 contents=contents,
                 config=config,
             ):
-                if getattr(chunk, "text", None):
-                    chunks_text.append(chunk.text)
-                    on_token(chunk.text)
-                if getattr(chunk, "function_calls", None):
-                    for fc in chunk.function_calls:
-                        tool_calls.append(
-                            ToolCall(
-                                id=getattr(fc, "id", None) or str(uuid.uuid4()),
-                                name=fc.name,
-                                arguments=dict(fc.args or {}),
+                candidates = getattr(chunk, "candidates", None) or []
+                if candidates and getattr(candidates[0], "content", None):
+                    c_parts = getattr(candidates[0].content, "parts", None) or []
+                    for part in c_parts:
+                        raw_parts.append(part)
+                        if getattr(part, "text", None) and not getattr(part, "thought", False):
+                            chunks_text.append(part.text)
+                            on_token(part.text)
+                        fc = getattr(part, "function_call", None)
+                        if fc is not None:
+                            tool_calls.append(
+                                ToolCall(
+                                    id=getattr(fc, "id", None) or str(uuid.uuid4()),
+                                    name=fc.name,
+                                    arguments=dict(fc.args or {}),
+                                )
                             )
-                        )
-            return LLMResponse(text="".join(chunks_text), tool_calls=tool_calls)
+            return LLMResponse(text="".join(chunks_text), tool_calls=tool_calls, raw_parts=raw_parts)
 
         response = client.models.generate_content(
             model=self.model_name,
@@ -127,17 +136,30 @@ class GeminiProvider(LLMProvider):
             config=config,
         )
         tool_calls = []
-        if getattr(response, "function_calls", None):
-            for fc in response.function_calls:
-                tool_calls.append(
-                    ToolCall(
-                        id=getattr(fc, "id", None) or str(uuid.uuid4()),
-                        name=fc.name,
-                        arguments=dict(fc.args or {}),
+        raw_parts = []
+        text_parts: list[str] = []
+        candidates = getattr(response, "candidates", None) or []
+        if candidates and getattr(candidates[0], "content", None):
+            c_parts = getattr(candidates[0].content, "parts", None) or []
+            for part in c_parts:
+                raw_parts.append(part)
+                if getattr(part, "text", None) and not getattr(part, "thought", False):
+                    text_parts.append(part.text)
+                fc = getattr(part, "function_call", None)
+                if fc is not None:
+                    tool_calls.append(
+                        ToolCall(
+                            id=getattr(fc, "id", None) or str(uuid.uuid4()),
+                            name=fc.name,
+                            arguments=dict(fc.args or {}),
+                        )
                     )
-                )
-        text = getattr(response, "text", None) or ""
-        return LLMResponse(text=text, tool_calls=tool_calls, raw=response)
+        return LLMResponse(
+            text="".join(text_parts),
+            tool_calls=tool_calls,
+            raw=response,
+            raw_parts=raw_parts,
+        )
 
     def test_connection(self) -> tuple[bool, str]:
         try:

@@ -81,6 +81,7 @@ class JarvisAgent:
                         role="assistant",
                         content=response.text,
                         tool_calls=response.tool_calls,
+                        raw_parts=response.raw_parts,
                     )
                 )
                 for tc in response.tool_calls:

@@ -34,6 +34,7 @@ class ChatMessage:
     tool_calls: list[ToolCall] = field(default_factory=list)
     tool_name: str | None = None
     tool_call_id: str | None = None
+    raw_parts: Any = None
 
 
 @dataclass
@@ -43,6 +44,7 @@ class LLMResponse:
     text: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     raw: Any = None
+    raw_parts: Any = None
 
 
 class LLMProvider(ABC):
