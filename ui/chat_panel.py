@@ -149,6 +149,16 @@ class ChatPanel(QWidget):
         super().__init__(parent)
         self._streaming_bubble: MessageBubble | None = None
 
+        self._scroll_timer = QTimer(self)
+        self._scroll_timer.setSingleShot(True)
+        self._scroll_timer.setTimerType(Qt.TimerType.CoarseTimer)
+        self._scroll_timer.setInterval(25)
+        self._scroll_timer.timeout.connect(
+            lambda: self.scroll_area.verticalScrollBar().setValue(
+                self.scroll_area.verticalScrollBar().maximum()
+            )
+        )
+
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 12, 16, 14)
         root.setSpacing(10)
@@ -303,9 +313,4 @@ class ChatPanel(QWidget):
         self.send_message.emit(text)
 
     def _scroll_to_bottom(self) -> None:
-        QTimer.singleShot(
-            15,
-            lambda: self.scroll_area.verticalScrollBar().setValue(
-                self.scroll_area.verticalScrollBar().maximum()
-            ),
-        )
+        self._scroll_timer.start()

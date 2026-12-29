@@ -144,10 +144,15 @@ def test_ui_smoke_offscreen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     db = Database(tmp_path / "ui_test.db")
     try:
-        cfg = AppConfig(db_path=str(tmp_path / "ui_test.db"))
+        cfg = AppConfig(
+            db_path=str(tmp_path / "ui_test.db"),
+            wake_word_enabled=False,
+            tts_enabled=False,
+        )
         agent = JarvisAgent(config=cfg, db=db, provider=DummyProvider())
         win = MainWindow(config=cfg, db=db, agent=agent)
 
+        assert win.pages.currentIndex() == 0  # Dashboard is primary
         assert win.orb.state == OrbState.IDLE
         win.orb.set_state(OrbState.LISTENING)
         assert win.orb.state == OrbState.LISTENING
@@ -157,6 +162,6 @@ def test_ui_smoke_offscreen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert win.orb.state == OrbState.SPEAKING
 
         win.stats_widget.refresh()
-        win.close()
+        win.quit_application()
     finally:
         db.close()

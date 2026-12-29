@@ -1,7 +1,8 @@
-"""Jarvis desktop assistant entry point."""
+"""Jarvis desktop assistant entry point (supports --minimized for Windows startup)."""
 
 from __future__ import annotations
 
+import signal
 import sys
 
 from PySide6.QtWidgets import QApplication
@@ -17,6 +18,7 @@ from ui.theme import STYLESHEET
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("Jarvis")
+    app.setQuitOnLastWindowClosed(False)
     app.setStyleSheet(STYLESHEET)
 
     config = AppConfig.load()
@@ -26,7 +28,24 @@ def main() -> int:
 
     window = MainWindow(config=config, db=db, agent=agent)
     executor.confirm_callback = window.request_tool_confirmation
-    window.show()
+
+    # Handle Ctrl+C in terminal cleanly without KeyboardInterrupt spam in Qt timers
+    def _handle_sigint(*_args: object) -> None:
+        window.quit_application()
+        app.quit()
+
+    signal.signal(signal.SIGINT, _handle_sigint)
+
+    start_minimized = "--minimized" in sys.argv
+    if start_minimized and window.tray is not None and window.tray.isVisible():
+        window.tray.notify(
+            "Jarvis Ready",
+            'Running in background. Say "Hey Jarvis" anytime to summon.',
+        )
+    else:
+        window.show()
+        if config.tts_enabled:
+            window.tts.speak(f"Jarvis online. Ready when you are, {config.user_name}.")
 
     exit_code = app.exec()
     db.close()

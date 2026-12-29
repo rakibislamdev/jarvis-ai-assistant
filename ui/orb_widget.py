@@ -61,7 +61,8 @@ class OrbWidget(QWidget):
         self._target_audio_level = 0.0
 
         self._timer = QTimer(self)
-        self._timer.setInterval(16)  # ~60 FPS
+        self._timer.setTimerType(Qt.TimerType.CoarseTimer)
+        self._timer.setInterval(25)  # ~40 FPS, zero Windows PreciseTimer warning
         self._timer.timeout.connect(self._tick)
         self._timer.start()
 
